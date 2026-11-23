@@ -128,13 +128,67 @@ await writeFile(resolve(root, 'src/data/publicationsArchive.ts'),
   "import type { ArchivePublication } from './publicationTypes'\n\n" +
   'export const publicationsArchive: ArchivePublication[] = [\n' + records.map(line).join('\n') + '\n]\n')
 
+// ---- сводка и география: те же файлы, что собирает импорт из Word ----
+const { cities } = JSON.parse(await readFile(resolve(root, 'scripts/cities.json'), 'utf8'))
+const tokens = Object.keys(cities).sort((a, b) => b.length - a.length).map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+const cityPattern = new RegExp(`(?:^|[\\s–—\\-.(«])(${tokens.join('|')})(?=[\\s.,:;)»]|$)`, 'g')
+
+function findCities(text) {
+  const found = new Set()
+  for (const match of text.matchAll(cityPattern)) {
+    const token = match[1]
+    const at = match.index + match[0].length - token.length
+    // одиночное «М» — только в виде «М.:» или «М.,», иначе это инициал или предлог
+    if (token === 'М' && !/^М\s*[.:,]/.test(text.slice(at, at + 4))) continue
+    found.add(cities[token][0])
+  }
+  return found
+}
+
 const years = records.map(record => record.year).filter(Boolean)
+const from = Math.min(...years)
+const to = Math.max(...years)
+const byYear = new Map()
+for (const year of years) byYear.set(year, (byYear.get(year) ?? 0) + 1)
+const yearRange = []
+for (let year = from; year <= to; year++) yearRange.push(`{ year: ${year}, count: ${byYear.get(year) ?? 0} }`)
+const publishers = new Set(records.map(r => r.publisher).filter(Boolean))
+const coauthors = new Set(records.flatMap(r => r.coauthors.split(';').map(a => a.trim()).filter(Boolean)))
+
 await writeFile(resolve(root, 'src/data/publicationsMeta.ts'),
-  '// Сгенерировано вместе с publicationsArchive.ts — краткая сводка для главной страницы,\n' +
-  '// чтобы не тянуть в неё весь каталог.\n' +
-  `export const archiveMeta = { count: ${records.length}, from: ${Math.min(...years)}, to: ${Math.max(...years)} }\n`)
+  '// Сгенерировано вместе с publicationsArchive.ts — сводка для главной страницы,\n' +
+  '// чтобы не тянуть в неё весь каталог публикаций.\n' +
+  'export const archiveMeta = {\n' +
+  `  count: ${records.length},\n  from: ${from},\n  to: ${to},\n` +
+  `  publishers: ${publishers.size},\n  coauthors: ${coauthors.size},\n` +
+  `  byYear: [${yearRange.join(', ')}],\n` +
+  '}\n')
+
+const geo = new Map()
+for (const record of records) {
+  for (const name of findCities(record.citation)) {
+    const item = geo.get(name) ?? { count: 0, from: null, to: null }
+    item.count += 1
+    if (record.year) {
+      item.from = item.from === null ? record.year : Math.min(item.from, record.year)
+      item.to = item.to === null ? record.year : Math.max(item.to, record.year)
+    }
+    geo.set(name, item)
+  }
+}
+const coords = new Map(Object.values(cities).map(([name, lat, lon]) => [name, [lat, lon]]))
+const geoRows = [...geo.entries()]
+  .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0], 'ru'))
+  .map(([name, item]) => `  { name: ${JSON.stringify(name)}, count: ${item.count}, from: ${item.from}, to: ${item.to}, lat: ${coords.get(name)[0]}, lon: ${coords.get(name)[1]} },`)
+
+await writeFile(resolve(root, 'src/data/geography.ts'),
+  '// Сгенерировано вместе с publicationsArchive.ts: города из выходных данных публикаций\n' +
+  '// — где выходили книги и проходили конференции.\n' +
+  'export type GeoCity = { name: string; count: number; from: number; to: number; lat: number; lon: number }\n\n' +
+  'export const geography: GeoCity[] = [\n' + geoRows.join('\n') + '\n]\n')
 
 await writeFile(resolve(root, 'public/publications.csv'), csv.startsWith('﻿') ? csv : '﻿' + csv)
 
 console.log(`Готово: ${records.length} записей из таблицы.`)
-console.log('Обновлены src/data/publicationsArchive.ts, src/data/publicationsMeta.ts, public/publications.csv')
+console.log('Обновлены src/data/publicationsArchive.ts, src/data/publicationsMeta.ts,')
+console.log('           src/data/geography.ts, public/publications.csv')

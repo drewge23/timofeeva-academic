@@ -1,4 +1,11 @@
-export type TimelineItem = { year: string; title: string; text: string; status?: 'confirmed' | 'verify' }
+export type TimelineItem = {
+  year: string
+  title: string
+  text: string
+  status?: 'confirmed' | 'verify'
+  /** Имя файла из src/data/photos.json. Если не задано, снимок подбирается по году. */
+  photo?: string
+}
 
 export const timeline: TimelineItem[] = [
   { year: '1990-е', title: 'Профессиональная деятельность в Орле', text: 'Работа в системе развития образования Орловской области; связь с Институтом развития образования прослеживается с 1995 года.', status: 'verify' },

@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "sync:publications": "node scripts/sync-publications.mjs",
-    "import:publications": "python3 scripts/import_doc_publications.py"
+    "import:publications": "python3 scripts/import_doc_publications.py",
+    "photos": "node scripts/build-photos.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",

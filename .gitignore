@@ -3,3 +3,7 @@ dist/
 *.tsbuildinfo
 vite.config.js
 vite.config.d.ts
+
+# Оригиналы фотографий: в репозиторий попадают только сжатые копии из public/photos/
+photos/*
+!photos/README.md

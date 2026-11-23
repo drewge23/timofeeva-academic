@@ -387,11 +387,74 @@ def emit(d):
           'import type { ArchivePublication } from \'./publicationTypes\'\n\n'
           'export const publicationsArchive: ArchivePublication[] = [\n' + '\n'.join(lines) + '\n]\n')
     io.open(ROOT+'src/data/publicationsArchive.ts','w',encoding='utf-8').write(ts)
-    ys = [x['year'] for x in d if x['year']]
-    io.open(ROOT+'src/data/publicationsMeta.ts','w',encoding='utf-8').write(
-     '// Сгенерировано вместе с publicationsArchive.ts — краткая сводка для главной страницы,\n'
-     '// чтобы не тянуть в неё весь каталог.\n'
-     'export const archiveMeta = { count: %d, from: %d, to: %d }\n' % (len(d), min(ys), max(ys)))
+    emit_meta(d)
+
+
+def city_dictionary():
+    data = json.load(io.open(os.path.dirname(os.path.abspath(__file__)) + '/cities.json', encoding='utf-8'))
+    return data['cities']
+
+
+def find_cities(text, cities, pattern):
+    """Города из выходных данных записи: «– М.: Просвещение», «Саратов: ИЦ «Наука»."""
+    found = set()
+    for m in pattern.finditer(text):
+        token = m.group(1)
+        # одиночное «М» — только в виде «М.:» или «М.,», иначе это инициал или предлог
+        if token == 'М' and not re.match(r'М\s*[.:,]', text[m.start(1):m.start(1) + 4]):
+            continue
+        found.add(cities[token][0])
+    return found
+
+
+def emit_meta(d):
+    """Сводная статистика и география — отдельными маленькими файлами,
+    чтобы главная страница не тянула весь каталог."""
+    cities = city_dictionary()
+    tokens = sorted(cities, key=len, reverse=True)
+    pattern = re.compile(r'(?:^|[\s–—\-.(«])(' + '|'.join(map(re.escape, tokens)) + r')(?=[\s.,:;)»]|$)')
+
+    years = [x['year'] for x in d if x['year']]
+    by_year = collections.Counter(x['year'] for x in d if x['year'])
+    publishers = {x['publisher'] for x in d if x['publisher']}
+    coauthors = {a for x in d for a in x['coauthors'].split('; ') if a}
+
+    geo = {}
+    for x in d:
+        for name in find_cities(x['raw'], cities, pattern):
+            item = geo.setdefault(name, {'count': 0, 'from': None, 'to': None})
+            item['count'] += 1
+            if x['year']:
+                item['from'] = x['year'] if item['from'] is None else min(item['from'], x['year'])
+                item['to'] = x['year'] if item['to'] is None else max(item['to'], x['year'])
+    coords = {v[0]: (v[1], v[2]) for v in cities.values()}
+
+    def js(value):
+        return json.dumps(value, ensure_ascii=False)
+
+    meta = [
+     '// Сгенерировано вместе с publicationsArchive.ts — сводка для главной страницы,',
+     '// чтобы не тянуть в неё весь каталог публикаций.',
+     'export const archiveMeta = {',
+     '  count: %d,' % len(d),
+     '  from: %d,' % min(years),
+     '  to: %d,' % max(years),
+     '  publishers: %d,' % len(publishers),
+     '  coauthors: %d,' % len(coauthors),
+     '  byYear: [' + ', '.join('{ year: %d, count: %d }' % (y, by_year[y]) for y in range(min(years), max(years) + 1)) + '],',
+     '}',
+     '']
+    io.open(ROOT + 'src/data/publicationsMeta.ts', 'w', encoding='utf-8').write('\n'.join(meta))
+
+    rows = sorted(geo.items(), key=lambda kv: (-kv[1]['count'], kv[0]))
+    lines = ['  { name: %s, count: %d, from: %s, to: %s, lat: %s, lon: %s },' % (
+                js(name), item['count'], item['from'], item['to'], coords[name][0], coords[name][1])
+             for name, item in rows]
+    io.open(ROOT + 'src/data/geography.ts', 'w', encoding='utf-8').write(
+     '// Сгенерировано вместе с publicationsArchive.ts: города из выходных данных публикаций\n'
+     '// — где выходили книги и проходили конференции.\n'
+     'export type GeoCity = { name: string; count: number; from: number; to: number; lat: number; lon: number }\n\n'
+     'export const geography: GeoCity[] = [\n' + '\n'.join(lines) + '\n]\n')
 
 
 def main():
@@ -401,7 +464,8 @@ def main():
     emit(records)
     print('Разобрано записей: %d' % len(records))
     print('Обновлены: public/publications.csv, public/publications.xlsx,')
-    print('           src/data/publicationsArchive.ts, src/data/publicationsMeta.ts')
+    print('           src/data/publicationsArchive.ts, src/data/publicationsMeta.ts,')
+    print('           src/data/geography.ts')
 
 if __name__ == '__main__':
     main()

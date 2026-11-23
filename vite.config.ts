@@ -6,7 +6,7 @@ export default defineConfig({
   base: process.env.GITHUB_ACTIONS ? '/timofeeva-academic/' : '/',
   build: {
     rollupOptions: {
-      input: { main: 'index.html', publications: 'publications.html' },
+      input: { main: 'index.html', publications: 'publications.html', photos: 'photos.html' },
     },
   },
 })

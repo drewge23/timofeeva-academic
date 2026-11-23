@@ -4,6 +4,7 @@ import { publicationsArchive } from './data/publicationsArchive'
 import type { ArchivePublication } from './data/publicationTypes'
 import { parseCsv, rowsToPublications } from './lib/csv'
 import { PUBLICATIONS_SHEET_CSV } from './config'
+import { photos } from './data/photos'
 import './styles.css'
 import './publications.css'
 
@@ -147,7 +148,7 @@ function App() {
   return <>
     <header className="header">
       <a className="brand" href={BASE} aria-label="На главную"><span>ЛЛТ</span><i>Академический архив</i></a>
-      <nav><a href={BASE}>Главная</a><a href={`${BASE}#works`}>Книги</a><a href={`${BASE}#sources`}>Источники</a></nav>
+      <nav><a href={BASE}>Главная</a><a href={`${BASE}#works`}>Книги</a>{photos.length > 0 && <a href={`${BASE}photos.html`}>Фотоархив</a>}<a href={`${BASE}#sources`}>Источники</a></nav>
     </header>
     <main className="pubpage">
       <section className="pf-hero">
