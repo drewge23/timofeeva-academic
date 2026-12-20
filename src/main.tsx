@@ -10,7 +10,7 @@ import { contacts, filled } from './data/contacts'
 import { geography } from './data/geography'
 import { landRings } from './data/mapOutline'
 import { sources } from './data/sources'
-import { lectureYear, lectures } from './data/lectures'
+import { duration, lectureYear, lectures, thumb, watchUrl } from './data/lectures'
 import { counted, plural } from './lib/plural'
 import './styles.css'
 
@@ -22,21 +22,21 @@ const statsUrl = `${BASE}stats.html`
 const lecturesUrl = `${BASE}lectures.html`
 
 /**
- * Пять свежих записей для раздела на главной; весь список — на отдельной странице.
+ * Четыре превью для раздела на главной; весь список — на отдельной странице.
  * Записи с неподтверждённым авторством сюда не берём: на странице лекций у них
- * стоит пометка «требует сверки», а в коротком списке её негде показать.
+ * стоит пометка «требует сверки», а под обложкой её негде показать.
  */
 const latestLectures = (() => {
   const fresh = [...lectures]
     .filter(lecture => lecture.confirmed !== 'unverified')
     .sort((a, b) => b.date.localeCompare(a.date))
-  // по свежей записи из каждой темы: пять подряд взятых новейших оказываются
+  // по свежей записи из каждой темы: четыре подряд взятых новейших оказываются
   // об одном и том же, и раздел перестаёт показывать охват работы
   const seen = new Set<string>()
   const picked = fresh.filter(lecture => !seen.has(lecture.topic) && seen.add(lecture.topic))
   return [...picked, ...fresh.filter(lecture => !picked.includes(lecture))]
-    .slice(0, 5)
-    .sort((a, b) => b.date.localeCompare(a.date)) // в списке годы всё равно идут по убыванию
+    .slice(0, 4)
+    .sort((a, b) => b.date.localeCompare(a.date)) // в сетке годы всё равно идут по убыванию
 })()
 const lectureYears = lectures.map(lectureYear)
 const lectureSpan = `${Math.min(...lectureYears)}\u2013${Math.max(...lectureYears)}`
@@ -261,8 +261,17 @@ function App() {
             <span><small>Видеоархив</small><strong>{counted(lectures.length, ['запись', 'записи', 'записей'])}, {lectureSpan}</strong><em>фильтры по теме и году · запись открывается прямо на странице</em></span><b>→</b>
           </a>
         </div>
-        <ul>{latestLectures.map(lecture =>
-          <li key={lecture.id}><span>{lectureYear(lecture)}</span><a href={lecturesUrl}>{lecture.title}</a></li>)}</ul>
+        <div className="lecture-thumbs">{latestLectures.map(lecture =>
+          <a key={lecture.id} href={watchUrl(lecture.id)} target="_blank" rel="noreferrer">
+            <span className="lecture-thumb-frame">
+              <img src={thumb(lecture.id)} alt="" width={480} height={360} loading="lazy" decoding="async" />
+              <span className="lecture-thumb-play" aria-hidden="true">▶</span>
+              <span className="lecture-thumb-length">{duration(lecture.seconds)}</span>
+            </span>
+            {/* в сетке название обрезается тремя строками — полное остаётся во всплывающей подсказке */}
+            <b title={lecture.title}>{lecture.title}</b>
+            <i>{lectureYear(lecture)} · {lecture.topic}</i>
+          </a>)}</div>
       </section>
       <section id="sources" className="sources"><p className="section-kicker">10 / Подробнее</p><h2>Источники</h2><p>Библиотеки, издательства, журналы и образовательные организации, где можно продолжить знакомство с работами Лилии Львовны.</p><div className="source-grid detailed">{sources.map(source => <a href={source.url} target="_blank" rel="noreferrer" key={source.name}><span><small>{source.level}</small>{source.name}<em>{source.description}</em></span><b>↗</b></a>)}</div></section>
       <section className="contacts" id="contacts">
