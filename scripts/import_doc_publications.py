@@ -420,14 +420,30 @@ def emit_meta(d):
     coauthors = {a for x in d for a in x['coauthors'].split('; ') if a}
     by_topic = collections.Counter(t for x in d for t in x['topics'].split('; ') if t)
 
+    # «Сколько лет назад»: по одной работе на год, предпочитая книги и пособия
+    # к записи, в название которой затесались выходные данные, годовщину не привязываем
+    messy = re.compile(r'\b(19|20)\d\d\b|\d+\s*с\.?$|ISBN|Изд-во')
+    weight = lambda x: (1 if messy.search(x['title']) else 0,
+                        0 if re.search(r'Книга|Монографи|пособие|Программа|тетрад', x['type']) else 1,
+                        len(x['title']))
+    anniversaries = []
+    for y in sorted(set(years)):
+        same = [x for x in d if x['year'] == y and x['title']]
+        if not same:
+            continue
+        best = sorted(same, key=weight)[0]
+        anniversaries.append((y, best['title'], best['type']))
+
     geo = {}
     for x in d:
         for name in find_cities(x['raw'], cities, pattern):
-            item = geo.setdefault(name, {'count': 0, 'from': None, 'to': None})
+            item = geo.setdefault(name, {'count': 0, 'from': None, 'to': None,
+                                         'years': collections.Counter()})
             item['count'] += 1
             if x['year']:
                 item['from'] = x['year'] if item['from'] is None else min(item['from'], x['year'])
                 item['to'] = x['year'] if item['to'] is None else max(item['to'], x['year'])
+                item['years'][x['year']] += 1
     coords = {v[0]: (v[1], v[2]) for v in cities.values()}
 
     def js(value):
@@ -445,18 +461,24 @@ def emit_meta(d):
      '  byYear: [' + ', '.join('{ year: %d, count: %d }' % (y, by_year[y]) for y in range(min(years), max(years) + 1)) + '],',
      '  topics: [' + ', '.join('{ name: %s, count: %d }' % (js(t), c)
                               for t, c in sorted(by_topic.items(), key=lambda kv: (-kv[1], kv[0]))) + '],',
+     '  anniversaries: [',
+     ] + ['    { year: %d, title: %s, type: %s },' % (y, js(t), js(k)) for y, t, k in anniversaries] + [
+     '  ],',
      '}',
      '']
     io.open(ROOT + 'src/data/publicationsMeta.ts', 'w', encoding='utf-8').write('\n'.join(meta))
 
     rows = sorted(geo.items(), key=lambda kv: (-kv[1]['count'], kv[0]))
-    lines = ['  { name: %s, count: %d, from: %s, to: %s, lat: %s, lon: %s },' % (
-                js(name), item['count'], item['from'], item['to'], coords[name][0], coords[name][1])
+    lines = ['  { name: %s, count: %d, from: %s, to: %s, lat: %s, lon: %s, years: [%s] },' % (
+                js(name), item['count'], item['from'], item['to'], coords[name][0], coords[name][1],
+                ', '.join('[%d, %d]' % (y, item['years'][y]) for y in sorted(item['years'])))
              for name, item in rows]
     io.open(ROOT + 'src/data/geography.ts', 'w', encoding='utf-8').write(
      '// Сгенерировано вместе с publicationsArchive.ts: города из выходных данных публикаций\n'
      '// — где выходили книги и проходили конференции.\n'
-     'export type GeoCity = { name: string; count: number; from: number; to: number; lat: number; lon: number }\n\n'
+     'export type GeoCity = { name: string; count: number; from: number; to: number; lat: number; lon: number;\n'
+    '  /** [год, сколько работ в этот год] — для карты с ползунком */\n'
+    '  years: [number, number][] }\n\n'
      'export const geography: GeoCity[] = [\n' + '\n'.join(lines) + '\n]\n')
 
 

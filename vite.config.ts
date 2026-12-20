@@ -11,6 +11,7 @@ export default defineConfig({
         publications: 'publications.html',
         photos: 'photos.html',
         stats: 'stats.html',
+        cv: 'cv.html',
       },
     },
   },

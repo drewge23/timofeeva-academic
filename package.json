@@ -9,18 +9,21 @@
     "preview": "vite preview",
     "sync:publications": "node scripts/sync-publications.mjs",
     "import:publications": "python3 scripts/import_doc_publications.py",
-    "photos": "node scripts/build-photos.mjs"
+    "photos": "node scripts/build-photos.mjs",
+    "qr": "node scripts/build-qr.mjs",
+    "og": "node scripts/build-og.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
-    "vite": "latest",
-    "typescript": "latest",
     "react": "latest",
-    "react-dom": "latest"
+    "react-dom": "latest",
+    "typescript": "latest",
+    "vite": "latest"
   },
   "devDependencies": {
     "@types/node": "latest",
     "@types/react": "latest",
-    "@types/react-dom": "latest"
+    "@types/react-dom": "latest",
+    "qrcode": "^1.5.4"
   }
 }

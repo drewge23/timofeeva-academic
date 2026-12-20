@@ -12,6 +12,7 @@ import { geography } from './data/geography'
 import { sources } from './data/sources'
 import { timeline } from './data/timeline'
 import { periodYears } from './lib/period'
+import { plural } from './lib/plural'
 import './styles.css'
 
 const nav = [['overview', 'Обзор'], ['about', 'О Лилии Львовне'], ['works', 'Книги'], ['publications', 'Публикации'], ['projects', 'Проекты'], ['contacts', 'Контакты']]
@@ -19,6 +20,7 @@ const BASE = import.meta.env.BASE_URL
 const archiveUrl = `${BASE}publications.html`
 const photosUrl = `${BASE}photos.html`
 const statsUrl = `${BASE}stats.html`
+const cvUrl = `${BASE}cv.html`
 
 // Карта городов: простая проекция «долгота → x, широта → y» по краям имеющегося списка.
 const MAP_W = 1000
@@ -34,25 +36,54 @@ const project = (city: { lat: number; lon: number }) => ({
 const maxCity = Math.max(...geography.map(city => city.count))
 
 /**
+ * «Сколько лет назад»: круглые годовщины от текущего года. Ничего не нужно
+ * обновлять руками — список работ по годам приходит из того же каталога.
+ */
+const ROUND = [10, 20, 25, 30, 15, 5, 35, 40]
+function anniversaries(now: number) {
+  return ROUND
+    .map(ago => ({ ago, item: archiveMeta.anniversaries.find(entry => entry.year === now - ago) }))
+    .filter((pair): pair is { ago: number; item: typeof archiveMeta.anniversaries[number] } => Boolean(pair.item))
+}
+
+/** Сколько работ вышло в каждом городе к указанному году включительно. */
+function citiesBy(year: number) {
+  const counts = new Map<string, number>()
+  for (const city of geography) {
+    // на последнем кадре берём итог целиком: у нескольких записей год не указан,
+    // и суммы по годам были бы чуть меньше, чем в остальных разделах сайта
+    const sum = year >= archiveMeta.to
+      ? city.count
+      : city.years.reduce((total, [when, count]) => (when <= year ? total + count : total), 0)
+    if (sum > 0) counts.set(city.name, sum)
+  }
+  return counts
+}
+
+/**
  * Раскладка подписей на карте: города идут от крупных к мелким, каждая подпись
  * ставится в первую позицию (сверху, снизу, справа, слева), где не задевает уже
  * размещённые. Для чего не нашлось места, подпись не рисуется — остаётся точка с тултипом.
+ * Масштаб кружков всегда считается от итогового максимума, чтобы при перемотке
+ * по годам круги только росли.
  */
-const mapPoints = (() => {
+function layoutMap(counts: Map<string, number>) {
   const radiusOf = (count: number) => 4 + Math.sqrt(count / maxCity) * 20
+  const shown = geography.filter(city => counts.has(city.name))
   // сами точки — тоже препятствия: подпись не должна ложиться на кружок соседнего города
-  const placed = geography.map(city => {
+  const placed = shown.map(city => {
     const { x, y } = project(city)
-    const radius = radiusOf(city.count)
+    const radius = radiusOf(counts.get(city.name)!)
     return { x: x - radius, y: y - radius, w: radius * 2, h: radius * 2 }
   })
   const free = (box: { x: number; y: number; w: number; h: number }) => placed.every(other =>
     box.x + box.w < other.x || other.x + other.w < box.x || box.y + box.h < other.y || other.y + other.h < box.y)
 
-  return [...geography].sort((a, b) => b.count - a.count).map(city => {
+  return [...shown].sort((a, b) => counts.get(b.name)! - counts.get(a.name)!).map(city => {
+    const count = counts.get(city.name)!
     const { x, y } = project(city)
-    const radius = radiusOf(city.count)
-    const major = city.count >= 4
+    const radius = radiusOf(count)
+    const major = count >= 4
     const width = city.name.length * (major ? 6.8 : 5.6) + 8
     const options: { dx: number; dy: number; anchor: 'middle' | 'start' | 'end' }[] = [
       { dx: 0, dy: -(radius + 7), anchor: 'middle' },
@@ -65,11 +96,11 @@ const mapPoints = (() => {
       const box = { x: left, y: y + option.dy - 10, w: width, h: 14 }
       if (!free(box)) continue
       placed.push(box)
-      return { city, x, y, radius, major, label: option }
+      return { city, count, x, y, radius, major, label: option }
     }
-    return { city, x, y, radius, major, label: null }
+    return { city, count, x, y, radius, major, label: null }
   })
-})()
+}
 const maxYear = Math.max(...archiveMeta.byYear.map(point => point.count))
 
 /** Годы, о которых говорит подпись вехи: «1990-е», «2000–2010-е», «20.10.2022». */
@@ -99,6 +130,24 @@ function App() {
   const years = [...new Set(publications.map(p => p.year))].sort((a,b) => b-a)
   const bookCategories = [...new Set(books.map(book => book.category))]
   const filteredBooks = books.filter(book => bookType === 'Все категории' || book.category === bookType)
+  const rounds = useMemo(() => anniversaries(new Date().getFullYear()), [])
+  const [roundIndex, setRoundIndex] = useState(0)
+  const round = rounds[roundIndex % (rounds.length || 1)]
+  const [mapYear, setMapYear] = useState(archiveMeta.to)
+  const [playing, setPlaying] = useState(false)
+  const mapPoints = useMemo(() => layoutMap(citiesBy(mapYear)), [mapYear])
+
+  // перемотка карты по годам: с последнего года начинаем сначала
+  useEffect(() => {
+    if (!playing) return
+    if (mapYear >= archiveMeta.to) setMapYear(archiveMeta.from)
+    const timer = setInterval(() => setMapYear(year => {
+      if (year >= archiveMeta.to) { setPlaying(false); return year }
+      return year + 1
+    }), 420)
+    return () => clearInterval(timer)
+  }, [playing])
+
   const mainTopic = archiveMeta.topics.find(topic => topic.name === overview.contribution.topic)
   const directLines = filled(contacts.lines)
   const scroll = (id: string) => { setMenu(false); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }) }
@@ -147,6 +196,17 @@ function App() {
       </section>
       <section className="statement" id="about"><p className="section-kicker">02 / Биография</p><div><h2>Научная жизнь —<br/>как путь и наследие.</h2><p className="lead">Исследовательская траектория Лилии Львовны объединяет дидактику, исследовательское обучение, дошкольное и начальное образование, формирование культуры безопасности и современную грамотность.</p><p>Профессиональный путь связан с Орлом и Москвой. В современных официальных материалах она представлена как профессор МПСУ и исследователь Института стратегии развития образования РАО.</p><div className="notice">Сведения на странице собраны из материалов, переданных для первого архивного этапа. Записи с пометкой «уточняется» требуют сверки с первоисточником.</div></div></section>
       <section className="timeline-section"><div className="section-heading"><p className="section-kicker">03 / Хронология</p><h2>Вехи научного пути</h2></div><ol className="timeline">{(() => { const used = new Set<string>(); return timeline.map(item => { const photo = pickTimelinePhoto(item.year, item.photo, used); return <li key={item.year} className={photo ? 'has-photo' : ''}><span className="dot"></span><div className="time">{item.year}</div><div><h3>{item.title} {item.status === 'verify' && <small>уточняется</small>}</h3><p>{item.text}</p></div>{photo && <a className="timeline-photo" href={photosUrl}><img src={photoSrc(photo.thumb)} alt={photo.alt || photo.caption || ''} width={photo.width} height={photo.height} loading="lazy" /><span>{photo.caption}</span></a>}</li> }) })()}</ol></section>
+      {round && <section className="anniversary">
+        <div>
+          <p className="section-kicker">Ровно {round.ago} {plural(round.ago, ['год', 'года', 'лет'])} назад</p>
+          <p className="anniversary-title">«{round.item.title}»</p>
+          <p className="anniversary-meta">{round.item.type} · {round.item.year}</p>
+        </div>
+        <div className="anniversary-actions">
+          <a href={`${archiveUrl}?from=${round.item.year}&to=${round.item.year}`}>Все работы {round.item.year} года →</a>
+          {rounds.length > 1 && <button onClick={() => setRoundIndex(roundIndex + 1)}>другая годовщина ↻</button>}
+        </div>
+      </section>}
       {photos.length > 0 && <section className="photo-strip"><div className="photo-strip-head"><div><p className="section-kicker">Из личного архива</p><h2>Лица и места<br/>научной работы</h2></div><a href={photosUrl}>Весь фотоархив · {photos.length} снимков →</a></div><div className="photo-strip-row">{photos.slice(0, 5).map(photo => <a key={photo.file} href={photosUrl}><img src={photoSrc(photo.thumb)} alt={photo.alt || photo.caption || ''} width={photo.width} height={photo.height} loading="lazy" /><span><b>{photo.caption}</b>{photo.year && <i>{photo.year}</i>}</span></a>)}</div></section>}
       <section className="degrees"><div className="section-heading"><p className="section-kicker">04 / Научные степени</p><h2>Исследования,<br/>задавшие направление</h2></div><div className="degree-grid"><article><span>2000</span><h3>Кандидат педагогических наук</h3><p>«Дидактические условия формирования у учащихся умений и навыков использования научных методов познания»</p></article><article><span>2022</span><h3>Доктор педагогических наук</h3><p>«Концепция формирования культуры безопасности у детей дошкольного и младшего школьного возраста»</p></article></div></section>
       <section id="works" className="works"><div className="section-heading"><p className="section-kicker">05 / Библиотека</p><h2>Книги и<br/>методические материалы</h2><p className="caption">Отдельный каталог авторских изданий, программ и учебно-методических материалов.</p></div><div className="catalog-tabs"><a href="#works" className="active">Книги</a><a href="#publications">Публикации</a><a href={archiveUrl}>Все печатные работы</a></div><div className="book-filter"><label>Категория <select value={bookType} onChange={e => setBookType(e.target.value)}><option>Все категории</option>{bookCategories.map(category => <option key={category}>{category}</option>)}</select></label><span>{filteredBooks.length} из {books.length} изданий</span></div><div className="book-grid">{filteredBooks.map((book, i) => <a className={'book-card shade-'+i%4} key={book.title} href={book.url} target="_blank" rel="noreferrer"><div className="spine">{book.category}</div><div><p className="book-meta">{book.year ?? 'Архивное издание'} {book.publisher && ` · ${book.publisher}`}</p><h3>{book.title}</h3>{book.authors && <p>{book.authors}</p>}{book.isbn && <small>ISBN {book.isbn}</small>}{book.pages && <small> · {book.pages}</small>}{book.note && <small className="note-line">{book.note}</small>}<p className="source-link">Подробнее ↗</p></div></a>)}</div></section>
@@ -167,18 +227,32 @@ function App() {
           </a>)}</div>
         </div>
         <div className="figure-map">
-          <p className="figure-label">География: где выходили книги и проходили конференции</p>
-          <svg viewBox={`0 0 ${MAP_W} ${MAP_H}`} role="img" aria-label="Карта городов, где выходили публикации">
+          <p className="figure-label">
+            География: где выходили книги и проходили конференции
+            <span className="map-state">{(mapYear >= archiveMeta.to ? `${archiveMeta.from}–${archiveMeta.to}` : `к ${mapYear} году`)
+              + ` · ${mapPoints.length} ${plural(mapPoints.length, ['город', 'города', 'городов'])}`}</span>
+          </p>
+          <svg viewBox={`0 0 ${MAP_W} ${MAP_H}`} role="img" aria-label={`Карта городов, где выходили публикации, к ${mapYear} году`}>
             <g className="map-grid">{[0.25, 0.5, 0.75].map(k => <line key={`v${k}`} x1={40 + k * (MAP_W - 80)} y1="20" x2={40 + k * (MAP_W - 80)} y2={MAP_H - 30} />)}
               {[0.33, 0.66].map(k => <line key={`h${k}`} x1="30" y1={34 + k * (MAP_H - 78)} x2={MAP_W - 30} y2={34 + k * (MAP_H - 78)} />)}</g>
             {mapPoints.map(point => <g key={point.city.name} className={point.major ? 'map-city major' : 'map-city'}>
               <circle cx={point.x} cy={point.y} r={point.radius} />
               {point.label && <text x={point.x + point.label.dx} y={point.y + point.label.dy} textAnchor={point.label.anchor}>{point.city.name}</text>}
-              <title>{`${point.city.name} — ${point.city.count} работ, ${point.city.from}–${point.city.to}`}</title>
+              <title>{`${point.city.name} — ${point.count === point.city.count ? point.count : `${point.count} из ${point.city.count}`} работ, с ${point.city.from} года`}</title>
             </g>)}
           </svg>
-          <ul className="figure-cities">{geography.slice(0, 10).map(city => <li key={city.name}><b>{city.name}</b><i>{city.count}</i><span>{city.from === city.to ? city.from : `${city.from}–${city.to}`}</span></li>)}
-            {geography.length > 10 && <li className="rest"><b>и ещё {geography.length - 10} городов</b></li>}</ul>
+          <div className="map-timeline">
+            <button className="map-play" onClick={() => setPlaying(!playing)} aria-label={playing ? 'Остановить' : 'Проиграть по годам'}>{playing ? '❚❚' : '▶'}</button>
+            <input
+              type="range" min={archiveMeta.from} max={archiveMeta.to} value={mapYear}
+              onChange={event => { setPlaying(false); setMapYear(Number(event.target.value)) }}
+              aria-label="Год на карте"
+            />
+            <b>{mapYear}</b>
+            {mapYear < archiveMeta.to && <button className="map-reset" onClick={() => { setPlaying(false); setMapYear(archiveMeta.to) }}>весь архив</button>}
+          </div>
+          <ul className="figure-cities">{mapPoints.slice(0, 10).map(point => <li key={point.city.name}><b>{point.city.name}</b><i>{point.count}</i><span>{point.city.from === Math.min(point.city.to, mapYear) ? point.city.from : `${point.city.from}–${Math.min(point.city.to, mapYear)}`}</span></li>)}
+            {mapPoints.length > 10 && <li className="rest"><b>и ещё {mapPoints.length - 10} городов</b></li>}</ul>
         </div>
       </section>
       <section id="activity" className="activity"><p className="section-kicker">09 / Экспертное сообщество</p><h2>Экспертная и редакторская<br/>деятельность</h2><div className="activity-grid"><div><h3>Образование и наука</h3><p>МПСУ · Институт стратегии развития образования РАО · федеральный эксперт Национальной родительской ассоциации</p></div><div><h3>Экспертиза</h3><p>«Воспитатели России» · экспертные советы · «Безопасная информационная среда детства»</p></div><div><h3>Редакционная работа</h3><p>Научный редактор «Высшего образования сегодня»; работа с профессиональными журналами и методическими сериями.</p></div></div></section>
@@ -208,6 +282,24 @@ function App() {
               {line.href ? <a href={line.href} target="_blank" rel="noreferrer">{line.value} ↗</a> : <b>{line.value}</b>}
             </li>)}</ul>
             <p className="contact-places">{contacts.places}</p>
+          </div>
+        </div>
+
+        <div className="contact-extras">
+          <a className="contact-card" href={cvUrl}>
+            <small>Резюме</small>
+            <strong>Академическое CV</strong>
+            <em>Степени, направления исследований, программы и публикации — собирается из каталога и открывается для печати в PDF.</em>
+            <b>→</b>
+          </a>
+          <div className="contact-card qr-card">
+            <small>QR-код на сайт</small>
+            <img src={`${BASE}qr.svg`} alt="QR-код со ссылкой на сайт" width="150" height="150" />
+            <em>Для визитки, слайда или стенда на конференции.</em>
+            <span>
+              <a href={`${BASE}qr.svg`} download>SVG</a>
+              <a href={`${BASE}qr.png`} download>PNG</a>
+            </span>
           </div>
         </div>
       </section>

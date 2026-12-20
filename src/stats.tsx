@@ -120,6 +120,135 @@ function Top({ items, unit, transform }: {
   </>
 }
 
+type Person = {
+  name: string
+  count: number
+  from: number
+  to: number
+  works: ArchivePublication[]
+}
+
+function buildPeople(all: ArchivePublication[]): Person[] {
+  const map = new Map<string, Person>()
+  for (const work of all) {
+    for (const name of split(work.coauthors)) {
+      const person = map.get(name) ?? { name, count: 0, from: Infinity, to: -Infinity, works: [] }
+      person.count += 1
+      person.works.push(work)
+      if (work.year) {
+        person.from = Math.min(person.from, work.year)
+        person.to = Math.max(person.to, work.year)
+      }
+      map.set(name, person)
+    }
+  }
+  for (const person of map.values()) {
+    person.works.sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || a.title.localeCompare(b.title, 'ru'))
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ru'))
+}
+
+const SKY_W = 880
+const SKY_H = 560
+const RINGS = [{ take: 7, radius: 112 }, { take: 14, radius: 190 }, { take: 24, radius: 252 }, { take: 999, radius: 312 }]
+
+/** Раскладка созвездия: чем больше совместных работ, тем ближе человек к центру. */
+function constellation(people: Person[]) {
+  const max = Math.max(...people.map(person => person.count), 1)
+  const centre = { x: SKY_W / 2, y: SKY_H / 2 }
+  const points: { person: Person; x: number; y: number; r: number; ring: number }[] = []
+  let index = 0
+  RINGS.forEach((ring, depth) => {
+    const slice = people.slice(index, index + ring.take)
+    index += slice.length
+    slice.forEach((person, position) => {
+      // каждое кольцо чуть повёрнуто, чтобы точки не вставали в один луч
+      const angle = (position / slice.length) * Math.PI * 2 - Math.PI / 2 + depth * 0.37
+      points.push({
+        person,
+        x: centre.x + Math.cos(angle) * ring.radius * 1.34,
+        y: centre.y + Math.sin(angle) * ring.radius * 0.82,
+        r: 3.5 + Math.sqrt(person.count / max) * 13,
+        ring: depth,
+      })
+    })
+  })
+  return { centre, points }
+}
+
+function Constellation({ people }: { people: Person[] }) {
+  const { centre, points } = useMemo(() => constellation(people), [people])
+  const [activeName, setActiveName] = useState<string | null>(null)
+  const active = people.find(person => person.name === activeName) ?? people[0]
+
+  return <section className="sky">
+    <div className="section-heading">
+      <p className="section-kicker">Созвездие соавторов</p>
+      <h2>{counted(people.length, ['соавтор', 'соавтора', 'соавторов'])}<br />за тридцать лет</h2>
+      <p className="sky-hint">
+        Чем больше совместных работ, тем ближе человек к центру. Наведите на точку или имя —
+        покажем годы сотрудничества и сами работы.
+      </p>
+    </div>
+
+    <div className="sky-body">
+      <svg viewBox={`0 0 ${SKY_W} ${SKY_H}`} className="sky-map" role="img" aria-label="Схема соавторства">
+        {points.map(point => <line
+          key={`l-${point.person.name}`}
+          className={point.person.name === active?.name ? 'sky-link on' : 'sky-link'}
+          x1={centre.x} y1={centre.y} x2={point.x} y2={point.y}
+        />)}
+        {points.map(point => <g
+          key={point.person.name}
+          className={point.person.name === active?.name ? 'sky-node on' : 'sky-node'}
+          onMouseEnter={() => setActiveName(point.person.name)}
+          onFocus={() => setActiveName(point.person.name)}
+          tabIndex={0}
+          role="button"
+          aria-label={`${point.person.name}, ${counted(point.person.count, WORKS)}`}
+        >
+          <circle cx={point.x} cy={point.y} r={point.r} />
+          {point.ring === 0 && <text x={point.x} y={point.y - point.r - 7} textAnchor="middle">{point.person.name}</text>}
+          <title>{`${point.person.name} — ${counted(point.person.count, WORKS)}`}</title>
+        </g>)}
+        <circle className="sky-centre" cx={centre.x} cy={centre.y} r="34" />
+        <text className="sky-centre-label" x={centre.x} y={centre.y + 5} textAnchor="middle">Л. Л. Т.</text>
+      </svg>
+
+      <aside className="sky-panel">
+        {active && <>
+          <p className="figure-label">Выбран соавтор</p>
+          <h3>{active.name}</h3>
+          <p className="sky-numbers">
+            {counted(active.count, WORKS)}
+            {Number.isFinite(active.from) && <> · {active.from === active.to ? active.from : `${active.from}–${active.to}`}</>}
+          </p>
+          <ol className="sky-works">
+            {active.works.slice(0, 5).map(work => <li key={work.title + work.year}>
+              <span>{work.year ?? '—'}</span>
+              <b>{work.title}</b>
+            </li>)}
+          </ol>
+          {active.works.length > 5 && <a className="sky-more" href={`${BASE}publications.html?coauthor=${encodeURIComponent(active.name)}`}>
+            Все {active.works.length} совместных работ →
+          </a>}
+        </>}
+      </aside>
+    </div>
+
+    <ul className="sky-list">
+      {people.map(person => <li key={person.name}>
+        <button
+          className={person.name === active?.name ? 'on' : ''}
+          onMouseEnter={() => setActiveName(person.name)}
+          onFocus={() => setActiveName(person.name)}
+          onClick={() => setActiveName(person.name)}
+        >{person.name}<i>{person.count}</i></button>
+      </li>)}
+    </ul>
+  </section>
+}
+
 type Slide = { key: string; tone: string; label: string; body: ReactNode }
 
 function buildSlides(d: Digest, pubUrl: (params: Record<string, string>) => string): Slide[] {
@@ -282,6 +411,7 @@ function App() {
   }, [])
 
   const digest = useMemo(() => buildDigest(data), [data])
+  const people = useMemo(() => buildPeople(data), [data])
   const pubUrl = useCallback((params: Record<string, string>) => {
     const query = new URLSearchParams(params).toString()
     return `${BASE}publications.html${query ? `?${query}` : ''}`
@@ -319,7 +449,7 @@ function App() {
         <a href={BASE}>Главная</a>
         <a href={`${BASE}publications.html`}>Печатные работы</a>
         {photos.length > 0 && <a href={`${BASE}photos.html`}>Фотоархив</a>}
-        <a href={`${BASE}#contacts`}>Контакты</a>
+        <a href={`${BASE}cv.html`}>Резюме</a><a href={`${BASE}#contacts`}>Контакты</a>
       </nav>
     </header>
 
@@ -353,6 +483,8 @@ function App() {
           <button onClick={() => go(1)} disabled={active === slides.length - 1} aria-label="Следующая карточка">→</button>
         </div>
       </section>}
+
+      <Constellation people={people} />
 
       <section className="yr-after">
         <div className="yr-jump">
