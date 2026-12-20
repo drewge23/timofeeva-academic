@@ -231,3 +231,17 @@ a.contact-card:hover b{transform:translateX(4px);display:inline-block}
   text-decoration:none;border:1px solid #e4bd7855;padding:7px 13px}
 .qr-card span a:hover{background:#e4bd78;color:var(--ink)}
 @media(max-width:800px){.contact-extras{grid-template-columns:1fr}}
+
+/* Карта географии: контур суши под точками городов */
+.map-land{fill:#e3dccf;stroke:#c3b9a6;stroke-width:.8;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.figure-map svg .map-grid line{stroke:#cbc2b1}
+/* «Связаться» в первом экране — заметнее обычной вторичной кнопки */
+.actions .contact-cta{border-color:var(--gold);color:#8a6124}
+.actions .contact-cta:hover{background:var(--gold);color:#fff}
+/* Поверх светлой суши подписи и точки читаются иначе, чем на тёмном фоне:
+   тёмный текст со светлой обводкой — чтобы он не терялся и над морем */
+.figure-map .map-city text{fill:#2c4256;paint-order:stroke;stroke:rgba(243,238,229,.88);stroke-width:2.6px;stroke-linejoin:round}
+.figure-map .map-city.major text{fill:#14273a;font-weight:600}
+.figure-map .map-city circle{fill:rgba(185,132,62,.72);stroke:#8a6124;stroke-width:1}
+.figure-map .map-city.major circle{fill:rgba(185,132,62,.9)}
+.figure-map .map-city:hover circle{fill:#9c6520}
