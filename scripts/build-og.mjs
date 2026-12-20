@@ -43,6 +43,16 @@ const facts = {
   coauthors: num('coauthors'),
 }
 
+// Видеолекции: берём те же записи, что показывает страница, — без конференций.
+const allLectures = JSON.parse(await readFile(resolve(root, 'src/data/lectures.json'), 'utf8'))
+const shown = allLectures.filter((lecture) => lecture.topic !== 'Конференции')
+const lectureYears = shown.map((lecture) => Number(lecture.date.slice(0, 4)))
+const lectureFacts = {
+  count: shown.length,
+  from: Math.min(...lectureYears),
+  to: Math.max(...lectureYears),
+}
+
 /** Одна карточка: заголовок в две строки, подзаголовок и строка цифр. */
 function card({ kicker, title, subtitle, stats }) {
   const lines = title.split('\n')
@@ -86,6 +96,12 @@ const pages = {
     title: 'Лица и места\nнаучной работы',
     subtitle: 'Снимки из личного и профессионального архива',
     stats: 'Л. Л. Тимофеева',
+  },
+  lectures: {
+    kicker: 'Открытый диалог',
+    title: 'Лекции\nи вебинары',
+    subtitle: 'Записи выступлений для педагогов в открытом доступе',
+    stats: `${lectureFacts.count} записей · ${lectureFacts.from}–${lectureFacts.to}`,
   },
   cv: {
     kicker: 'Резюме',

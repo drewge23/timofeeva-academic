@@ -10,7 +10,8 @@ import { contacts, filled } from './data/contacts'
 import { geography } from './data/geography'
 import { landRings } from './data/mapOutline'
 import { sources } from './data/sources'
-import { plural } from './lib/plural'
+import { lectureYear, lectures } from './data/lectures'
+import { counted, plural } from './lib/plural'
 import './styles.css'
 
 const nav = [['overview', 'Обзор'], ['about', 'О Лилии Львовне'], ['works', 'Книги'], ['publications', 'Публикации'], ['projects', 'Проекты'], ['contacts', 'Контакты']]
@@ -18,6 +19,27 @@ const BASE = import.meta.env.BASE_URL
 const archiveUrl = `${BASE}publications.html`
 const photosUrl = `${BASE}photos.html`
 const statsUrl = `${BASE}stats.html`
+const lecturesUrl = `${BASE}lectures.html`
+
+/**
+ * Пять свежих записей для раздела на главной; весь список — на отдельной странице.
+ * Записи с неподтверждённым авторством сюда не берём: на странице лекций у них
+ * стоит пометка «требует сверки», а в коротком списке её негде показать.
+ */
+const latestLectures = (() => {
+  const fresh = [...lectures]
+    .filter(lecture => lecture.confirmed !== 'unverified')
+    .sort((a, b) => b.date.localeCompare(a.date))
+  // по свежей записи из каждой темы: пять подряд взятых новейших оказываются
+  // об одном и том же, и раздел перестаёт показывать охват работы
+  const seen = new Set<string>()
+  const picked = fresh.filter(lecture => !seen.has(lecture.topic) && seen.add(lecture.topic))
+  return [...picked, ...fresh.filter(lecture => !picked.includes(lecture))]
+    .slice(0, 5)
+    .sort((a, b) => b.date.localeCompare(a.date)) // в списке годы всё равно идут по убыванию
+})()
+const lectureYears = lectures.map(lectureYear)
+const lectureSpan = `${Math.min(...lectureYears)}\u2013${Math.max(...lectureYears)}`
 const cvUrl = `${BASE}cv.html`
 
 // Карта городов: простая проекция «долгота → x, широта → y» по краям имеющегося списка.
@@ -135,7 +157,7 @@ function App() {
   const directLines = filled(contacts.lines)
   const scroll = (id: string) => { setMenu(false); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }) }
   return <>
-    <header className="header"><a className="brand" href="#top" aria-label="На главную"><span>ЛЛТ</span><i>Академический архив</i></a><button className="menu" onClick={() => setMenu(!menu)} aria-expanded={menu}>Меню</button><nav className={menu ? 'open' : ''}>{nav.map(([id, label]) => <button key={id} onClick={() => scroll(id)}>{label}</button>)}<a className="nav-archive" href={archiveUrl}>Печатные работы</a><a className="nav-archive" href={statsUrl}>Архив в цифрах</a>{photos.length > 0 && <a className="nav-archive" href={photosUrl}>Фотоархив</a>}</nav></header>
+    <header className="header"><a className="brand" href="#top" aria-label="На главную"><span>ЛЛТ</span><i>Академический архив</i></a><button className="menu" onClick={() => setMenu(!menu)} aria-expanded={menu}>Меню</button><nav className={menu ? 'open' : ''}>{nav.map(([id, label]) => <button key={id} onClick={() => scroll(id)}>{label}</button>)}<a className="nav-archive" href={archiveUrl}>Печатные работы</a><a className="nav-archive" href={statsUrl}>Архив в цифрах</a><a className="nav-archive" href={lecturesUrl}>Лекции</a>{photos.length > 0 && <a className="nav-archive" href={photosUrl}>Фотоархив</a>}</nav></header>
     <main id="top">
       <section className="hero"><div className="hero-copy"><p className="eyebrow">Научный архив · Орёл — Москва</p><h1>Лилия Львовна<br/><em>Тимофеева</em></h1><p className="degree">Доктор педагогических наук</p><p className="intro">Исследователь, автор образовательных программ и учебно-методических материалов в области дошкольного и начального образования.</p><div className="actions"><button onClick={() => scroll('overview')} className="primary">Научный путь <b>↓</b></button><button onClick={() => scroll('works')} className="secondary">Публикации</button><button onClick={() => scroll('contacts')} className="secondary contact-cta">Связаться</button></div></div><div className={'hero-art' + (portrait ? ' has-portrait' : '')} aria-hidden={portrait ? undefined : true}><div className="sun"></div>{portrait
         ? <figure className="hero-portrait"><img src={photoSrc(portrait.file)} alt={portrait.alt || 'Лилия Львовна Тимофеева'} width={portrait.width} height={portrait.height} /></figure>
@@ -230,7 +252,18 @@ function App() {
         </div>
       </section>
       <section id="activity" className="activity"><p className="section-kicker">08 / Экспертное сообщество</p><h2>Экспертная и редакторская<br/>деятельность</h2><div className="activity-grid"><div><h3>Образование и наука</h3><p>МПСУ · Институт стратегии развития образования РАО · федеральный эксперт Национальной родительской ассоциации</p></div><div><h3>Экспертиза</h3><p>«Воспитатели России» · экспертные советы · «Безопасная информационная среда детства»</p></div><div><h3>Редакционная работа</h3><p>Научный редактор «Высшего образования сегодня»; работа с профессиональными журналами и методическими сериями.</p></div></div></section>
-      <section className="lectures"><div><p className="section-kicker">09 / Открытый диалог</p><h2>Лекции и выступления</h2></div><ul><li><span>2022</span>Проектно-исследовательская деятельность в начальной школе</li><li><span>2023</span>Реализуем ФОП ДО: предпосылки функциональной грамотности</li><li><span>2024</span>Функциональная грамотность — характеристика современной личности</li><li><span>2025</span>Серия мероприятий по социальной грамотности и естественно-научному образованию</li></ul></section>
+      <section className="lectures">
+        <div>
+          <p className="section-kicker">09 / Открытый диалог</p>
+          <h2>Лекции и выступления</h2>
+          <p className="caption">Записи вебинаров для педагогов, выложенные издательствами в открытый доступ.</p>
+          <a className="lectures-cta" href={lecturesUrl}>
+            <span><small>Видеоархив</small><strong>{counted(lectures.length, ['запись', 'записи', 'записей'])}, {lectureSpan}</strong><em>фильтры по теме и году · запись открывается прямо на странице</em></span><b>→</b>
+          </a>
+        </div>
+        <ul>{latestLectures.map(lecture =>
+          <li key={lecture.id}><span>{lectureYear(lecture)}</span><a href={lecturesUrl}>{lecture.title}</a></li>)}</ul>
+      </section>
       <section id="sources" className="sources"><p className="section-kicker">10 / Подробнее</p><h2>Источники</h2><p>Библиотеки, издательства, журналы и образовательные организации, где можно продолжить знакомство с работами Лилии Львовны.</p><div className="source-grid detailed">{sources.map(source => <a href={source.url} target="_blank" rel="noreferrer" key={source.name}><span><small>{source.level}</small>{source.name}<em>{source.description}</em></span><b>↗</b></a>)}</div></section>
       <section className="contacts" id="contacts">
         <div className="section-heading"><p className="section-kicker">11 / Контакты</p><h2>Связаться</h2></div>

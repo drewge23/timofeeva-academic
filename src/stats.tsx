@@ -449,6 +449,7 @@ function App() {
         <a href={BASE}>Главная</a>
         <a href={`${BASE}publications.html`}>Печатные работы</a>
         {photos.length > 0 && <a href={`${BASE}photos.html`}>Фотоархив</a>}
+        <a href={`${BASE}lectures.html`}>Лекции</a>
         <a href={`${BASE}cv.html`}>Резюме</a><a href={`${BASE}#contacts`}>Контакты</a>
       </nav>
     </header>
