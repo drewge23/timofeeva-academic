@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { photos, photoSrc as src } from './data/photos'
 import type { Photo } from './data/photoTypes'
+import { counted } from './lib/plural'
 import './styles.css'
 import './photos.css'
 
@@ -93,6 +94,13 @@ function App() {
 
   const years = sorted.map(photo => photo.year).filter((year): year is number => !!year)
 
+  // «2026» вместо «2026–2026», когда все снимки одного года
+  const span = years.length
+    ? ', ' + (Math.min(...years) === Math.max(...years)
+      ? String(Math.min(...years))
+      : `${Math.min(...years)}–${Math.max(...years)}`)
+    : ''
+
   return <>
     <header className="header">
       <a className="brand" href={BASE} aria-label="На главную"><span>ЛЛТ</span><i>Академический архив</i></a>
@@ -104,8 +112,8 @@ function App() {
         <h1>Фото<em>архив</em></h1>
         <p className="ph-lead">
           {photos.length
-            ? <>{photos.length} снимков{years.length ? ` — ${Math.min(...years)}–${Math.max(...years)}` : ''}: конференции, лекции,
-                работа с педагогами и просто жизнь рядом с наукой.</>
+            ? <>{counted(photos.length, ['снимок', 'снимка', 'снимков'])}{span}: жизнь рядом с наукой —
+                поездки, дом, минуты между работой. Нажмите на любой, чтобы открыть крупно.</>
             : <>Здесь будут снимки из личного и профессионального архива — конференции, лекции,
                 защиты, работа с педагогами.</>}
         </p>

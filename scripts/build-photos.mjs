@@ -46,7 +46,7 @@ const slugify = name => basename(name, extname(name)).toLowerCase()
   .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'photo'
 
 // ---------- EXIF ----------
-/** Читает ориентацию и наличие GPS из APP1 (EXIF) JPEG-файла. */
+/** Читает ориентацию, наличие GPS и год съёмки из APP1 (EXIF) JPEG-файла. */
 function readExif(buffer) {
   let offset = 2
   while (offset < buffer.length - 1 && buffer[offset] === 0xff) {
@@ -59,23 +59,42 @@ function readExif(buffer) {
       const little = buffer.slice(tiff, tiff + 2).toString('latin1') === 'II'
       const u16 = at => (little ? buffer.readUInt16LE(at) : buffer.readUInt16BE(at))
       const u32 = at => (little ? buffer.readUInt32LE(at) : buffer.readUInt32BE(at))
+      // ASCII-поле: до 4 байт лежит прямо в записи, длиннее — по смещению от начала TIFF
+      const ascii = entry => {
+        const length = u32(entry + 4)
+        const at = length > 4 ? tiff + u32(entry + 8) : entry + 8
+        return buffer.slice(at, at + length).toString('latin1').replace(/\0[\s\S]*$/, '')
+      }
       try {
         const ifd0 = tiff + u32(tiff + 4)
         const count = u16(ifd0)
         let orientation = 1
         let gps = false
+        let taken = ''
+        let exifIfd = 0
         for (let i = 0; i < count; i++) {
           const entry = ifd0 + 2 + i * 12
           const tag = u16(entry)
           if (tag === 0x0112) orientation = u16(entry + 8)
           if (tag === 0x8825) gps = true
+          if (tag === 0x0132) taken = ascii(entry)          // DateTime
+          if (tag === 0x8769) exifIfd = tiff + u32(entry + 8)
         }
-        return { orientation, gps }
-      } catch { return { orientation: 1, gps: false } }
+        // DateTimeOriginal точнее: это момент съёмки, а не последней правки файла
+        if (exifIfd) {
+          const inner = u16(exifIfd)
+          for (let i = 0; i < inner; i++) {
+            const entry = exifIfd + 2 + i * 12
+            if (u16(entry) === 0x9003) taken = ascii(entry)
+          }
+        }
+        const year = Number(taken.slice(0, 4))
+        return { orientation, gps, year: year >= 1900 && year <= 2100 ? year : null }
+      } catch { return { orientation: 1, gps: false, year: null } }
     }
     offset += 2 + length
   }
-  return { orientation: 1, gps: false }
+  return { orientation: 1, gps: false, year: null }
 }
 
 /** Выбрасывает APP1 (EXIF/XMP) и APP13 (Photoshop) — после физического поворота они не нужны. */
@@ -111,11 +130,11 @@ async function render(source, target, max, quality) {
   await run('sips', [...args, '--out', target, source])
 
   const produced = await readFile(target)
-  const { orientation, gps } = readExif(produced)
+  const { orientation, gps, year } = readExif(produced)
   const degrees = ROTATION[orientation]
   if (degrees) await run('sips', ['-r', String(degrees), target])
   await writeFile(target, stripMetadata(await readFile(target)))
-  return { ...(await dimensions(target)), rotated: Boolean(degrees), gps }
+  return { ...(await dimensions(target)), rotated: Boolean(degrees), gps, year }
 }
 
 // ---------- сборка ----------
@@ -160,13 +179,17 @@ for (const name of sources) {
     && (await stat(fullPath)).mtimeMs > sourceTime
 
   let size = previous ? { width: previous.width, height: previous.height } : null
+  let shotYear = null
   if (!fresh) {
     const result = await render(sourcePath, fullPath, FULL_MAX, 72)
     await render(sourcePath, thumbPath, THUMB_MAX, 65)
     size = { width: result.width, height: result.height }
+    shotYear = result.year
     if (result.gps) withGps += 1
     built += 1
-    console.log(`  ✓ ${name} → ${file} (${size.width}×${size.height})${result.rotated ? ', выпрямлено по EXIF' : ''}`)
+    const notes = [result.rotated ? 'выпрямлено по EXIF' : '', shotYear ? `год съёмки ${shotYear}` : '']
+      .filter(Boolean).join(', ')
+    console.log(`  ✓ ${name} → ${file} (${size.width}×${size.height})${notes ? ', ' + notes : ''}`)
   }
 
   photos.push({
@@ -175,7 +198,7 @@ for (const name of sources) {
     width: size.width,
     height: size.height,
     caption: previous?.caption ?? '',
-    year: previous?.year ?? null,
+    year: previous?.year ?? shotYear,   // год из EXIF — только если его не проставили руками
     album: previous?.album ?? '',
     alt: previous?.alt ?? '',
     portrait: previous?.portrait ?? false,
