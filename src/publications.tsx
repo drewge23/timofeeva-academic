@@ -163,7 +163,7 @@ function App() {
   return <>
     <header className="header">
       <a className="brand" href={BASE} aria-label="На главную"><span>ЛЛТ</span><i>Академический архив</i></a>
-      <nav><a href={BASE}>Главная</a><a href={`${BASE}year.html`}>Итоги года</a><a href={`${BASE}#works`}>Книги</a>{photos.length > 0 && <a href={`${BASE}photos.html`}>Фотоархив</a>}<a href={`${BASE}#sources`}>Источники</a></nav>
+      <nav><a href={BASE}>Главная</a><a href={`${BASE}stats.html`}>Архив в цифрах</a><a href={`${BASE}#works`}>Книги</a>{photos.length > 0 && <a href={`${BASE}photos.html`}>Фотоархив</a>}<a href={`${BASE}#sources`}>Источники</a></nav>
     </header>
     <main className="pubpage">
       <section className="pf-hero">

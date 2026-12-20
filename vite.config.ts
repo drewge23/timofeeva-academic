@@ -10,7 +10,7 @@ export default defineConfig({
         main: 'index.html',
         publications: 'publications.html',
         photos: 'photos.html',
-        year: 'year.html',
+        stats: 'stats.html',
       },
     },
   },

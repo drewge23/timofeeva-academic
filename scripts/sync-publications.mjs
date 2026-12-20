@@ -142,6 +142,15 @@ const yearRange = []
 for (let year = from; year <= to; year++) yearRange.push(`{ year: ${year}, count: ${byYear.get(year) ?? 0} }`)
 const publishers = new Set(records.map(r => r.publisher).filter(Boolean))
 const coauthors = new Set(records.flatMap(r => r.coauthors.split(';').map(a => a.trim()).filter(Boolean)))
+const byTopic = new Map()
+for (const record of records) {
+  for (const topic of record.topics.split(';').map(t => t.trim()).filter(Boolean)) {
+    byTopic.set(topic, (byTopic.get(topic) ?? 0) + 1)
+  }
+}
+const topicRows = [...byTopic.entries()]
+  .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ru'))
+  .map(([name, count]) => `{ name: ${JSON.stringify(name)}, count: ${count} }`)
 
 await writeFile(resolve(root, 'src/data/publicationsMeta.ts'),
   '// Сгенерировано вместе с publicationsArchive.ts — сводка для главной страницы,\n' +
@@ -150,6 +159,7 @@ await writeFile(resolve(root, 'src/data/publicationsMeta.ts'),
   `  count: ${records.length},\n  from: ${from},\n  to: ${to},\n` +
   `  publishers: ${publishers.size},\n  coauthors: ${coauthors.size},\n` +
   `  byYear: [${yearRange.join(', ')}],\n` +
+  `  topics: [${topicRows.join(', ')}],\n` +
   '}\n')
 
 const geo = new Map()

@@ -418,6 +418,7 @@ def emit_meta(d):
     by_year = collections.Counter(x['year'] for x in d if x['year'])
     publishers = {x['publisher'] for x in d if x['publisher']}
     coauthors = {a for x in d for a in x['coauthors'].split('; ') if a}
+    by_topic = collections.Counter(t for x in d for t in x['topics'].split('; ') if t)
 
     geo = {}
     for x in d:
@@ -442,6 +443,8 @@ def emit_meta(d):
      '  publishers: %d,' % len(publishers),
      '  coauthors: %d,' % len(coauthors),
      '  byYear: [' + ', '.join('{ year: %d, count: %d }' % (y, by_year[y]) for y in range(min(years), max(years) + 1)) + '],',
+     '  topics: [' + ', '.join('{ name: %s, count: %d }' % (js(t), c)
+                              for t, c in sorted(by_topic.items(), key=lambda kv: (-kv[1], kv[0]))) + '],',
      '}',
      '']
     io.open(ROOT + 'src/data/publicationsMeta.ts', 'w', encoding='utf-8').write('\n'.join(meta))
