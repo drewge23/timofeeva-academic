@@ -3,19 +3,20 @@ import { createRoot } from 'react-dom/client'
 import { books } from './data/books'
 import { projects } from './data/projects'
 import { publications } from './data/publications'
-import { photos, portrait, photoByFile } from './data/photos'
+import { photos, portrait, photoByFile, photoSrc } from './data/photos'
 import type { Photo } from './data/photoTypes'
 import { archiveMeta } from './data/publicationsMeta'
 import { geography } from './data/geography'
 import { sources } from './data/sources'
 import { timeline } from './data/timeline'
+import { periodYears } from './lib/period'
 import './styles.css'
 
 const nav = [['about', 'О Лилии Львовне'], ['works', 'Книги'], ['publications', 'Публикации'], ['projects', 'Проекты'], ['activity', 'Деятельность'], ['sources', 'Источники']]
 const BASE = import.meta.env.BASE_URL
 const archiveUrl = `${BASE}publications.html`
 const photosUrl = `${BASE}photos.html`
-const photoSrc = (name: string) => `${BASE}photos/${name}`
+const yearUrl = `${BASE}year.html`
 
 // Карта городов: простая проекция «долгота → x, широта → y» по краям имеющегося списка.
 const MAP_W = 1000
@@ -70,14 +71,6 @@ const mapPoints = (() => {
 const maxYear = Math.max(...archiveMeta.byYear.map(point => point.count))
 
 /** Годы, о которых говорит подпись вехи: «1990-е», «2000–2010-е», «20.10.2022». */
-function periodYears(label: string): [number, number] | null {
-  const found = label.match(/\d{4}/g)?.map(Number)
-  if (!found?.length) return null
-  const decade = /-е\s*$/.test(label)
-  if (found.length === 1) return decade ? [found[0], found[0] + 9] : [found[0], found[0]]
-  return [found[0], decade ? found[found.length - 1] + 9 : found[found.length - 1]]
-}
-
 /** Для хронологии снимки перебираем от ранних к поздним — так веха получает самый близкий к ней кадр. */
 const photosByYear = [...photos].sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999))
 
@@ -107,7 +100,7 @@ function App() {
   const filteredBooks = books.filter(book => bookType === 'Все категории' || book.category === bookType)
   const scroll = (id: string) => { setMenu(false); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }) }
   return <>
-    <header className="header"><a className="brand" href="#top" aria-label="На главную"><span>ЛЛТ</span><i>Академический архив</i></a><button className="menu" onClick={() => setMenu(!menu)} aria-expanded={menu}>Меню</button><nav className={menu ? 'open' : ''}>{nav.map(([id, label]) => <button key={id} onClick={() => scroll(id)}>{label}</button>)}<a className="nav-archive" href={archiveUrl}>Печатные работы</a>{photos.length > 0 && <a className="nav-archive" href={photosUrl}>Фотоархив</a>}</nav></header>
+    <header className="header"><a className="brand" href="#top" aria-label="На главную"><span>ЛЛТ</span><i>Академический архив</i></a><button className="menu" onClick={() => setMenu(!menu)} aria-expanded={menu}>Меню</button><nav className={menu ? 'open' : ''}>{nav.map(([id, label]) => <button key={id} onClick={() => scroll(id)}>{label}</button>)}<a className="nav-archive" href={archiveUrl}>Печатные работы</a><a className="nav-archive" href={yearUrl}>Итоги года</a>{photos.length > 0 && <a className="nav-archive" href={photosUrl}>Фотоархив</a>}</nav></header>
     <main id="top">
       <section className="hero"><div className="hero-copy"><p className="eyebrow">Научный архив · Орёл — Москва</p><h1>Лилия Львовна<br/><em>Тимофеева</em></h1><p className="degree">Доктор педагогических наук</p><p className="intro">Исследователь, автор образовательных программ и учебно-методических материалов в области дошкольного и начального образования.</p><div className="actions"><button onClick={() => scroll('about')} className="primary">Научный путь <b>↓</b></button><button onClick={() => scroll('works')} className="secondary">Публикации</button></div></div><div className={'hero-art' + (portrait ? ' has-portrait' : '')} aria-hidden={portrait ? undefined : true}><div className="sun"></div>{portrait
         ? <figure className="hero-portrait"><img src={photoSrc(portrait.file)} alt={portrait.alt || 'Лилия Львовна Тимофеева'} width={portrait.width} height={portrait.height} /></figure>
@@ -128,11 +121,11 @@ function App() {
           <div><b>{archiveMeta.coauthors}</b><span>соавторов и редакторов</span></div>
         </div>
         <div className="figure-chart">
-          <p className="figure-label">Публикации по годам</p>
-          <div className="chart-bars">{archiveMeta.byYear.map(point => <div key={point.year} className="chart-bar" title={`${point.year}: ${point.count}`}>
+          <p className="figure-label">Публикации по годам <a href={yearUrl}>итоги каждого года →</a></p>
+          <div className="chart-bars">{archiveMeta.byYear.map(point => <a key={point.year} className="chart-bar" href={`${yearUrl}?year=${point.year}`} title={`${point.year}: ${point.count} — открыть итоги года`}>
             <i style={{ height: `${Math.round((point.count / maxYear) * 100)}%` }}></i>
             <span>{point.year % 10 === 0 || point.year === archiveMeta.to ? point.year : ''}</span>
-          </div>)}</div>
+          </a>)}</div>
         </div>
         <div className="figure-map">
           <p className="figure-label">География: где выходили книги и проходили конференции</p>

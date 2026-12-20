@@ -107,3 +107,8 @@
   .chart-bars{height:130px}
   .chart-bar span{font-size:8px}
 }
+
+/* Столбики графика ведут на «Итоги года» */
+a.chart-bar{text-decoration:none;color:inherit}
+.figure-label a{color:#e4bd78;text-decoration:none;border-bottom:1px solid rgba(228,189,120,.5);margin-left:14px}
+.figure-label a:hover{color:#fff;border-color:#fff}

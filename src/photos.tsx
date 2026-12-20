@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { photos } from './data/photos'
+import { photos, photoSrc as src } from './data/photos'
 import type { Photo } from './data/photoTypes'
 import './styles.css'
 import './photos.css'
 
 const BASE = import.meta.env.BASE_URL
-const src = (name: string) => `${BASE}photos/${name}`
 const ALL = 'Все'
 
 function Lightbox({ list, index, onClose, onMove }: {
@@ -97,7 +96,7 @@ function App() {
   return <>
     <header className="header">
       <a className="brand" href={BASE} aria-label="На главную"><span>ЛЛТ</span><i>Академический архив</i></a>
-      <nav><a href={BASE}>Главная</a><a href={`${BASE}publications.html`}>Печатные работы</a><a href={`${BASE}#sources`}>Источники</a></nav>
+      <nav><a href={BASE}>Главная</a><a href={`${BASE}publications.html`}>Печатные работы</a><a href={`${BASE}year.html`}>Итоги года</a><a href={`${BASE}#sources`}>Источники</a></nav>
     </header>
     <main className="photopage">
       <section className="ph-hero">

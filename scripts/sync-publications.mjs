@@ -12,6 +12,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
+import { makeCityFinder } from './cities.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -130,20 +131,7 @@ await writeFile(resolve(root, 'src/data/publicationsArchive.ts'),
 
 // ---- сводка и география: те же файлы, что собирает импорт из Word ----
 const { cities } = JSON.parse(await readFile(resolve(root, 'scripts/cities.json'), 'utf8'))
-const tokens = Object.keys(cities).sort((a, b) => b.length - a.length).map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-const cityPattern = new RegExp(`(?:^|[\\s–—\\-.(«])(${tokens.join('|')})(?=[\\s.,:;)»]|$)`, 'g')
-
-function findCities(text) {
-  const found = new Set()
-  for (const match of text.matchAll(cityPattern)) {
-    const token = match[1]
-    const at = match.index + match[0].length - token.length
-    // одиночное «М» — только в виде «М.:» или «М.,», иначе это инициал или предлог
-    if (token === 'М' && !/^М\s*[.:,]/.test(text.slice(at, at + 4))) continue
-    found.add(cities[token][0])
-  }
-  return found
-}
+const findCities = makeCityFinder(cities)
 
 const years = records.map(record => record.year).filter(Boolean)
 const from = Math.min(...years)

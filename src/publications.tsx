@@ -17,6 +17,21 @@ type Facet = keyof typeof ANY
 type Filters = { query: string; yearFrom: string; yearTo: string } & Record<Facet, string>
 const EMPTY: Filters = { query: '', yearFrom: ANY_YEAR, yearTo: ANY_YEAR, ...ANY }
 
+/** Фильтры можно задать в адресе: publications.html?from=2013&to=2013&topic=... */
+function fromUrl(): Filters {
+  const params = new URLSearchParams(location.search)
+  const pick = (key: string, fallback: string) => params.get(key)?.trim() || fallback
+  return {
+    query: pick('q', ''),
+    yearFrom: pick('from', ANY_YEAR),
+    yearTo: pick('to', ANY_YEAR),
+    publisher: pick('publisher', ANY.publisher),
+    coauthor: pick('coauthor', ANY.coauthor),
+    topic: pick('topic', ANY.topic),
+    type: pick('type', ANY.type),
+  }
+}
+
 const split = (value: string) => value.split(';').map(part => part.trim()).filter(Boolean)
 
 const matchers: Record<Facet, (p: ArchivePublication, value: string) => boolean> = {
@@ -86,7 +101,7 @@ function YearSelect({ label, value, onChange, years }: {
 function App() {
   const [data, setData] = useState<ArchivePublication[]>(publicationsArchive)
   const [live, setLive] = useState<'bundled' | 'loading' | 'sheet' | 'error'>(PUBLICATIONS_SHEET_CSV ? 'loading' : 'bundled')
-  const [filters, setFilters] = useState<Filters>(EMPTY)
+  const [filters, setFilters] = useState<Filters>(fromUrl)
   const [sort, setSort] = useState('new')
   const [limit, setLimit] = useState(PAGE_SIZE)
 
@@ -148,7 +163,7 @@ function App() {
   return <>
     <header className="header">
       <a className="brand" href={BASE} aria-label="На главную"><span>ЛЛТ</span><i>Академический архив</i></a>
-      <nav><a href={BASE}>Главная</a><a href={`${BASE}#works`}>Книги</a>{photos.length > 0 && <a href={`${BASE}photos.html`}>Фотоархив</a>}<a href={`${BASE}#sources`}>Источники</a></nav>
+      <nav><a href={BASE}>Главная</a><a href={`${BASE}year.html`}>Итоги года</a><a href={`${BASE}#works`}>Книги</a>{photos.length > 0 && <a href={`${BASE}photos.html`}>Фотоархив</a>}<a href={`${BASE}#sources`}>Источники</a></nav>
     </header>
     <main className="pubpage">
       <section className="pf-hero">
